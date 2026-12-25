@@ -3,7 +3,7 @@
 <title>Veille cyber</title>
 <meta name="description" content="Failles, correctifs et fuites de données, mis à jour toute la journée.">
 <meta property="og:title" content="Veille cyber"><meta property="og:description" content="Failles, correctifs et fuites de données, mis à jour toute la journée.">
-<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#080914"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232fe6cb'/%3E%3Cpath d='M9 10l7 13 7-13' fill='none' stroke='%2303231f' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="alternate" type="application/rss+xml" title="Veille cyber" href="veille.xml">
@@ -116,7 +116,9 @@ const ED=["Microsoft","Windows","Cisco","Fortinet","Google","Chrome","Apple","VM
 const DON=[["E-mails",/e-?mails?|courriels?/i],["Mots de passe",/mots? de passe/i],["Bancaire",/bancaires?|\biban\b|cartes? (de crédit|de paiement)/i],["Santé",/médica|de santé|patients?/i],["Identité",/pièces? d'identité|passeports?|cartes? d'identité|sécurité sociale/i],["Téléphones",/téléphones?/i],["Adresses",/adresses? postales?/i]];
 const NEG=/(^|[^\p{L}])(non|pas|aucune?|sans|ni|jamais|hors|absente?s?)(?!\p{L})|potentiel|possible|probable/iu;
 const NOM=new Intl.DisplayNames(["fr"],{type:"region"});
-const mots=(L,t)=>[...new Set(L.filter(m=>new RegExp("(^|[^\\p{L}\\d])"+m+"($|[^\\p{L}\\d])","u").test(t)).map(m=>AL[m]||m))];
+// Les expressions sont préparées une seule fois : le site s'ouvre plus vite sur téléphone.
+const prep=L=>L.map(m=>[AL[m]||m,new RegExp("(^|[^\\p{L}\\d])"+m+"($|[^\\p{L}\\d])","u")]),GRX=prep(GR),EDX=prep(ED);
+const mots=(L,t)=>[...new Set(L.filter(x=>x[1].test(t)).map(x=>x[0]))];
 const affirme=(t,re,sep)=>t.split(sep).some(m=>re.test(m)&&!NEG.test(m));
 const exploit=t=>/^\s*(active|oui|exploitation signalée)(?!\p{L})/iu.test(t)||!/^\s*(pas|aucune?)(?!\p{L})/iu.test(t)&&affirme(t,/exploité|exploitation (limitée|active|observée|confirmée)|tentatives d'exploitation|KEV/i,/[.;,]/);
 const jour=t=>{const m=String(t||"").trim().match(/^(\d\d?)\/(\d\d?)\/(\d{4})/);return m?Date.UTC(+m[3],m[2]-1,+m[1]):NaN};
@@ -130,7 +132,7 @@ const court=t=>{let a;do{a=t;t=t.replace(/\s*\([^()]*\)/g,"")}while(a!==t);retur
 const lire=r=>{r=r.map(x=>String(x??"").trim());const cve=[...new Set(r[2].match(/CVE-\d{4}-\d+/g)||[])],fu=!cve.length&&(FUITE.test(r[2])||(!/malveillant|campagne|hameçonnage|phishing|déni de service/i.test(r[2])&&FUITE.test(r[4]))),n=parseFloat(r[6].replace(",",".")),ty=(r[2].match(/^Sans CVE\s*\((.*)\)\s*$/)||[,""])[1],v=parts(r[3]);
  const l={j:jour(r[0]),ok:!/^non/i.test(r[1]),cve,ty:ty.charAt(0).toUpperCase()+ty.slice(1),p:r[3],t:v.length>2?v.slice(0,2).join(" ; ")+" et "+(v.length-2)+(v.length>3?" autres":" autre"):r[3],i:r[4],s:r[5],n:isNaN(n)?null:n,sc:r[6],d:r[7],x:r[8],r:r[9],q:r[10],u:r[11].split(/\s*\|\s*|\s+(?=https?:)/).filter(u=>/^https?:\/\/[^\s"<>]+$/.test(u)),id:r[12]};
  l.k=fu?"fuites":cve.length||l.n!=null?"failles":"autres";if(l.k==="failles")l.t=court(l.p)||l.p;l.kev=r[13]||"";l.faux=!!KEVOK&&!l.kev&&l.k==="failles"&&affirme(l.x,/ajout[^.;]*KEV|KEV[^.;]*ajout|confirmée par la CISA/i,/[.;]/);l.ex=l.k==="failles"&&(!!l.kev||exploit(l.x)&&!l.faux);l.poc=l.k==="failles"&&!l.ex&&affirme(l.x,/(poc|preuves? de concept|exploits?|codes? d'exploitation)[^.;,]*publi/i,/[.;,]/);
- l.g=mots(GR,[r[2],r[3],r[7],r[8]].join(" "));l.e=mots(ED,r[3]);l.fr=/\bfrance\b|français|\(FR\)/i.test(r[3]);l.don=fu?DON.filter(([,re])=>affirme(r[4]+". "+r[7],re,/[.;]/)).map(d=>d[0]):[];
+ l.g=mots(GRX,[r[2],r[3],r[7],r[8]].join(" "));l.e=mots(EDX,r[3]);l.fr=/\bfrance\b|français|\(FR\)/i.test(r[3]);l.don=fu?DON.filter(([,re])=>affirme(r[4]+". "+r[7],re,/[.;]/)).map(d=>d[0]):[];
  l.h=plat([...r.slice(2,5),r[7],r[8],r[10],...l.g,...l.e].join(" "));return l};
 let D=[],S={},n=0,CARTE=null,ST={},KEVOK=0;const agir=o=>{if(o.va)return $(o.va).scrollIntoView();$('#q').value=o.q;change(o,1)};const PAS=24,DEF={t:"",f:"",p:"30",q:""};
 const TY=[["","Tout"],["failles","Failles"],["fuites","Fuites"],["autres","Autres"]];
@@ -184,8 +186,8 @@ $("#q").oninput=e=>change({q:e.target.value.trim(),...(e.target.value.trim()&&!S
 $("#dlg").oncancel=e=>{e.preventDefault();fermer()};$("#dlg").onclick=e=>{if(e.target===$("#dlg"))fermer()};
 addEventListener("keydown",e=>{if(e.key==="/"&&!/INPUT|SELECT/.test(document.activeElement.tagName)&&!$("#dlg").open){e.preventDefault();$("#q").focus()}});
 addEventListener("popstate",route);
-const ouvre=o=>{$("#menu").hidden=!o;$("#theme").setAttribute("aria-expanded",o)},teinte=()=>document.querySelectorAll("[data-theme-choix]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.themeChoix===(document.documentElement.dataset.theme||"bleu")));teinte();
-$("#theme").onclick=()=>ouvre($("#menu").hidden);$("#menu").onclick=e=>{const b=e.target.closest("button");if(!b)return;const t=b.dataset.themeChoix;document.documentElement.dataset.theme=t;try{localStorage.setItem("theme",t)}catch(e){}teinte()};
+const ouvre=o=>{$("#menu").hidden=!o;$("#theme").setAttribute("aria-expanded",o)},teinte=()=>document.querySelectorAll("[data-theme-choix]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.themeChoix===(document.documentElement.dataset.theme||"bleu")));const barreNav=()=>$('meta[name="theme-color"]').content=getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();teinte();barreNav();
+$("#theme").onclick=()=>ouvre($("#menu").hidden);$("#menu").onclick=e=>{const b=e.target.closest("button");if(!b)return;const t=b.dataset.themeChoix;document.documentElement.dataset.theme=t;try{localStorage.setItem("theme",t)}catch(e){}teinte();barreNav()};
 document.addEventListener("click",e=>{if(!e.target.closest("#coul"))ouvre(false)});addEventListener("keydown",e=>{if(e.key==="Escape")ouvre(false)});
 (async()=>{try{const lit=u=>fetch(u).then(r=>r.ok?r.json():null).catch(()=>null),[f,c,st]=await Promise.all([fetch("donnees.json"),lit("carte.json"),lit("stats.json")]);if(!f.ok)throw 0;CARTE=c;ST=st||{};KEVOK=ST.kev?1:0;const m=new Date(f.headers.get("last-modified")||NaN);D=(await f.json()).map(lire).filter(l=>!isNaN(l.j)&&l.p).sort((a,b)=>b.j-a.j||b.ex-a.ex||(b.n||0)-(a.n||0));
  $("#maj").textContent=(isNaN(m)?"":"Mis à jour le "+m.toLocaleString("fr-FR",{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"})+", ")+D.length+" alertes suivies";fixe();route();pret=true;if(location.hash==="#carte"||location.hash==="#chiffres")$(location.hash).scrollIntoView()}catch(e){console.error(e);$("#maj").textContent="La veille n'a pas pu être chargée. Recharge la page dans quelques minutes."}})();
