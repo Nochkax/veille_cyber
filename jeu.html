@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Alerte intrusion, le jeu</title><meta name="theme-color" content="#05060d">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{height:100%;margin:0}
+body{background:#05060d radial-gradient(circle at 50% 0,#1b1140,#05060d 65%);color:#f1f7fc;font:16px/1.4 ui-monospace,Menlo,Consolas,monospace;display:flex;flex-direction:column;align-items:center;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;padding:env(safe-area-inset-top) 8px env(safe-area-inset-bottom)}
+.h{width:100%;max-width:560px;display:flex;justify-content:space-between;align-items:center;height:48px;flex:none}.h a,.h button{color:#8ea6ff;background:none;border:0;font:inherit;padding:10px 6px;text-decoration:none;cursor:pointer}
+.e{flex:1;min-height:0;width:100%;display:grid;place-items:center}.b{position:relative;border:3px solid #ff3fa4;border-radius:14px;padding:6px;background:#000;box-shadow:0 0 0 3px #1a0f33,0 0 34px #ff3fa455,inset 0 0 20px #000}
+canvas{display:block;image-rendering:pixelated;border-radius:7px}.b::after{content:"";position:absolute;inset:6px;border-radius:7px;pointer-events:none;background:repeating-linear-gradient(#0000 0 2px,#0004 2px 3px),radial-gradient(circle,#0000 60%,#0007)}
+.c{display:none;width:100%;max-width:560px;gap:10px;padding:10px 4px 14px;flex:none}.c button{height:72px;border-radius:18px;border:2px solid #363c63;background:#14172c;color:#f1f7fc;font:700 24px ui-monospace,monospace;flex:1}.c .t{flex:1.5;background:#ff3fa4;border-color:#ff8fca;color:#23001a;font-size:18px}.c button.on{filter:brightness(1.5)}
+.k{color:#acb1d2;font-size:14px;padding:8px;flex:none;text-align:center}@media(pointer:coarse){.c{display:flex}.k{display:none}}
+:focus-visible{outline:3px solid #8ea6ff;outline-offset:2px}
+</style></head><body>
+<div class="h"><a href="./">Retour à la veille</a><button id="son" aria-pressed="false">Son : non</button></div>
+<div class="e" id="e"><div class="b"><canvas id="j" width="224" height="272" tabindex="0" role="img" aria-label="Jeu d'arcade : protège le réseau contre des vagues de virus"></canvas></div></div>
+<div class="k">Flèches pour bouger, Espace pour tirer, P pour la pause</div>
+<div class="c"><button data-k="g" aria-label="Gauche">&lt;</button><button data-k="d" aria-label="Droite">&gt;</button><button data-k="t" class="t">TIR</button></div>
+<script>
+{
+const cv=document.querySelector("#j"),x=cv.getContext("2d"),W=224,H=272,SOL=250;
+// Dessins faits à la main : un caractère = un pixel.
+const S={
+ virus:[["...#...#...","#...###...#",".#########.","..##.#.##..","###########","..#######..",".#.#.#.#.#.","#...#.#...#"],["...#...#...","....###....",".#########.","#.##.#.##.#",".#########.","#.#######.#","..#.#.#.#..",".#..#.#..#."]],
+ bug:[["..#.....#..","...#...#...","..#######..",".##.###.##.","###########","#.#.###.#.#","..##...##..",".#.......#."],["#.#.....#.#","#..#...#..#","#.#######.#","###.###.###",".#########.","..#.###.#..","..##...##..","...#...#..."]],
+ cheval:[["....###....","..######...",".##.#####..",".########..","....######.","...#######.","...##..##..","...#....#.."],["....###....","..######...",".##.#####..",".########..","....#######","...#######.","...##..##..","..#......#."]],
+ joueur:["......#......",".....###.....",".....###.....",".###########.","#############","#############","#############"],
+ zero:["....########....","..############..",".##..##..##..##.","################","..###..##..###..","...#........#..."],
+ patch:[".#####.","##.#.##","#.###.#","###.###","#.###.#","##.#.##",".#####."]};
+const COUL={virus:"#ff5d7a",bug:"#ffc46b",cheval:"#7cc6ff"},PTS={virus:30,bug:20,cheval:10};
+const dess=(s,px,py,c)=>{x.fillStyle=c;px|=0;py|=0;for(let i=0;i<s.length;i++)for(let k=0;k<s[i].length;k++)if(s[i][k]==="#")x.fillRect(px+k,py+i,1,1)};
+const txt=(t,px,py,c="#f1f7fc",a="left",z=8)=>{x.font=`700 ${z}px ui-monospace,Menlo,Consolas,monospace`;x.textAlign=a;x.fillStyle=c;x.fillText(t,px,py)};
+let rec=0;try{rec=+localStorage.getItem("arcade")||0}catch(e){}
+let mode="titre",score=0,vies=3,vague=1,E=[],tirs=[],bombes=[],eclats=[],murs=[],J={},dir=1,pas=0,cad=0,img=0,zero=null,cadeau=null,double=0,gel=0,t=0,tmsg="",dmsg=0,note=0,nouveau=false;
+const T={g:0,d:0,t:0};
+// Son : créé seulement si on l'active.
+let ac=null,son=false;const bip=(f,d=.08,ty="square",v=.05,f2)=>{if(!son||!ac)return;const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;o.type=ty;o.frequency.setValueAtTime(f,n);if(f2)o.frequency.exponentialRampToValueAtTime(f2,n+d);g.gain.setValueAtTime(v,n);g.gain.exponentialRampToValueAtTime(.0001,n+d);o.connect(g).connect(ac.destination);o.start();o.stop(n+d)};
+document.querySelector("#son").onclick=e=>{son=!son;if(son){ac=ac||new AudioContext();ac.resume();bip(660,.12)}e.currentTarget.textContent="Son : "+(son?"oui":"non");e.currentTarget.setAttribute("aria-pressed",son);e.currentTarget.blur()};
+const dit=(m,d=90)=>{tmsg=m;dmsg=d};
+function lancerVague(){E=[];const L=["virus","bug","bug","cheval","cheval"];for(let r=0;r<5;r++)for(let c=0;c<9;c++)E.push({k:L[r],x:20+c*18,y:42+Math.min(vague-1,5)*7+r*14});dir=1;pas=0;tirs=[];bombes=[];zero=cadeau=null;
+ murs=[];for(let m=0;m<4;m++)for(let i=0;i<20;i++)for(let k=0;k<12;k++)if(!(k<3&&(i<3-k||i>16+k))&&!(k>7&&i>5&&i<14))murs.push({x:22+m*53+i,y:212+k});dit("VAGUE "+vague)}
+function debut(){score=0;vies=3;vague=1;double=0;nouveau=false;J={x:W/2-6,inv:0,ch:0};eclats=[];lancerVague();mode="jeu";bip(440,.1);}
+const boum=(px,py,c,n=14)=>{for(let i=0;i<n;i++)eclats.push({x:px,y:py,a:(Math.random()-.5)*2.4,b:(Math.random()-.5)*2.4,v:18+Math.random()*16,c})};
+function touche(){if(J.inv>0)return;vies--;gel=35;J.inv=110;double=0;bombes=[];boum(J.x+6,SOL-3,"#2fe6cb",34);bip(200,.5,"sawtooth",.08,40);if(vies<1)perdu()}
+function perdu(){mode="fin";t=0;if(score>rec){rec=score;nouveau=true;try{localStorage.setItem("arcade",rec)}catch(e){}}}
+function maj(){t++;if(dmsg>0)dmsg--;eclats=eclats.filter(e=>(e.x+=e.a,e.y+=e.b,--e.v>0));if(mode!=="jeu")return;if(gel>0){gel--;return}
+ if(J.inv>0)J.inv--;if(J.ch>0)J.ch--;if(double>0)double--;J.x=Math.max(4,Math.min(W-17,J.x+(T.d-T.g)*1.7));
+ const max=double?4:1;if(T.t&&!J.ch&&tirs.length<max){double?tirs.push({x:J.x+1,y:SOL-6},{x:J.x+11,y:SOL-6}):tirs.push({x:J.x+6,y:SOL-6});J.ch=double?14:10;bip(900,.09,"square",.04,300)}
+ // Moins il reste de virus, plus ils vont vite.
+ const vit=Math.max(2,Math.round(E.length*.85)-(vague-1)*3);
+ if(++pas>=vit){pas=0;img^=1;bip([110,98,87,82][note=(note+1)%4],.06,"square",.05);if(E.some(e=>dir>0?e.x>W-17:e.x<6)){dir=-dir;for(const e of E)e.y+=6}else for(const e of E)e.x+=dir*3;
+  const base=E.reduce((m,e)=>Math.max(m,e.y),0);if(base+8>=SOL-6){vies=0;boum(J.x+6,SOL,"#2fe6cb",40);perdu();return}
+  if(base>200)murs=murs.filter(m=>!E.some(e=>m.x>=e.x&&m.x<e.x+11&&m.y>=e.y&&m.y<e.y+8))}
+ if(E.length&&bombes.length<2+Math.min(vague,4)&&Math.random()<.012+vague*.004){const c=E[Math.random()*E.length|0],b=E.filter(e=>Math.abs(e.x-c.x)<2).sort((a,z)=>z.y-a.y)[0];bombes.push({x:b.x+5,y:b.y+8})}
+ if(!zero&&Math.random()<.0011){const g=Math.random()<.5;zero={x:g?-16:W,v:g?.8:-.8}}if(zero){zero.x+=zero.v;if(t%12===0)bip(520+(t%24)*8,.05,"triangle",.03);if(zero.x<-18||zero.x>W+2)zero=null}
+ if(cadeau){cadeau.y+=.8;if(cadeau.y>SOL-6&&cadeau.x+7>J.x&&cadeau.x<J.x+13){cadeau=null;double=600;score+=50;dit("PATCH INSTALLÉ : DOUBLE TIR",100);bip(500,.25,"square",.06,1200)}else if(cadeau.y>SOL+6)cadeau=null}
+ const mur=(px,py)=>{const i=murs.findIndex(m=>Math.abs(m.x-px)<=1&&Math.abs(m.y-py)<=2);if(i<0)return false;const m=murs[i];murs=murs.filter(n=>Math.hypot(n.x-m.x,n.y-m.y)>1.6+Math.random()*1.4);return true};
+ tirs=tirs.filter(s=>{for(let k=0;k<2;k++){s.y-=2;if(mur(s.x,s.y))return false;const i=E.findIndex(e=>s.x>=e.x&&s.x<=e.x+11&&s.y>=e.y&&s.y<=e.y+8);if(i>=0){const e=E.splice(i,1)[0];score+=PTS[e.k];boum(e.x+5,e.y+4,COUL[e.k]);bip(320,.12,"sawtooth",.05,60);if(!cadeau&&!double&&Math.random()<.05)cadeau={x:e.x+2,y:e.y};return false}
+  if(zero&&s.y<34&&s.y>24&&s.x>=zero.x&&s.x<=zero.x+16){const p=[100,150,300][Math.random()*3|0];score+=p;boum(zero.x+8,29,"#ff3fa4",30);dit("ZERO-DAY BLOQUÉE : +"+p);zero=null;bip(800,.35,"sawtooth",.07,120);return false}}return s.y>22});
+ bombes=bombes.filter(b=>{b.y+=1.1+vague*.12;if(mur(b.x,b.y))return false;if(b.y>=SOL-6&&b.y<=SOL+2&&b.x>=J.x&&b.x<=J.x+13){touche();return false}return b.y<SOL+6});
+ if(!E.length&&mode==="jeu"){vague++;score+=100;if(vague%3===0&&vies<5){vies++}lancerVague();gel=30;bip(400,.4,"square",.06,1000)}}
+const ET=Array.from({length:46},(_,i)=>[(i*53)%W,(i*97)%H,.1+(i%4)*.09]);
+function aff(){x.fillStyle="#04050c";x.fillRect(0,0,W,H);for(const[a,b,v]of ET){x.fillStyle=v>.3?"#6d78b8":"#30365f";x.fillRect(a,(b+t*v)%H|0,1,1)}
+ txt("SCORE "+String(score).padStart(5,"0"),6,12);txt("RECORD "+String(Math.max(rec,score)).padStart(5,"0"),W-6,12,"#8ea6ff","right");
+ if(mode==="titre"||mode==="aide"){txt("ALERTE",W/2,66,"#ff3fa4","center",30);txt("INTRUSION",W/2,92,"#2fe6cb","center",25);const f=t>>4&1;[["virus","VIRUS","30 PTS"],["bug","BUG","20 PTS"],["cheval","CHEVAL DE TROIE","10 PTS"]].forEach(([k,n,p],i)=>{dess(S[k][f],46,120+i*17,COUL[k]);txt(n+" = "+p,66,127+i*17)});dess(S.zero,43,172,"#ff3fa4");txt("ZERO-DAY = ???",66,178);dess(S.patch,47,188,"#5fe3a6");txt("PATCH = DOUBLE TIR",66,195);if(t>>5&1)txt("APPUIE SUR TIR",W/2,228,"#ffc46b","center",11);txt("Protège le réseau.",W/2,248,"#acb1d2","center");return}
+ for(const e of E)dess(S[e.k][img],e.x,e.y,COUL[e.k]);x.fillStyle="#5fe3a6";for(const m of murs)x.fillRect(m.x,m.y,1,1);
+ if(zero)dess(S.zero,zero.x,26,"#ff3fa4");if(cadeau)dess(S.patch,cadeau.x,cadeau.y,"#5fe3a6");
+ if(mode!=="fin"&&!(J.inv>0&&t>>2&1))dess(S.joueur,J.x,SOL-6,double?"#5fe3a6":"#2fe6cb");
+ x.fillStyle="#fff";for(const s of tirs)x.fillRect(s.x|0,s.y|0,1,5);x.fillStyle="#ff8291";for(const b of bombes){x.fillRect((b.x+(b.y>>2&1))|0,b.y|0,1,3);x.fillRect((b.x+1-(b.y>>2&1))|0,(b.y|0)+3,1,2)}
+ for(const e of eclats){x.fillStyle=e.c;x.fillRect(e.x|0,e.y|0,e.v>14?2:1,e.v>14?2:1)}
+ x.fillStyle="#363c63";x.fillRect(0,SOL+5,W,1);for(let i=0;i<vies-1;i++)dess(S.joueur,6+i*17,SOL+10,"#2fe6cb");txt("VAGUE "+vague,W-6,SOL+17,"#acb1d2","right");
+ if(dmsg>0&&mode==="jeu")txt(tmsg,W/2,34,"#ffc46b","center",9);
+ const cadre=(a,b,c)=>{x.fillStyle="#04050cee";x.fillRect(18,96,W-36,74);x.strokeStyle="#ff3fa4";x.strokeRect(18.5,96.5,W-37,73);txt(a,W/2,120,"#ff3fa4","center",17);txt(b,W/2,138,"#f1f7fc","center",9);if(t>>5&1)txt(c,W/2,157,"#ffc46b","center",9)};
+ if(mode==="fin")cadre("RÉSEAU TOMBÉ",nouveau?"NOUVEAU RECORD : "+score:"SCORE : "+score,"TIR POUR REJOUER");if(mode==="pause")cadre("PAUSE","VAGUE "+vague,"TIR POUR REPRENDRE")}
+const tir=()=>{if(mode==="titre"||mode==="fin"&&t>40)debut();else if(mode==="pause")mode="jeu"},pause=()=>{if(mode==="jeu")mode="pause";else if(mode==="pause")mode="jeu"};
+const CL={ArrowLeft:"g",ArrowRight:"d",q:"g",Q:"g",a:"g",d:"d",D:"d"," ":"t",ArrowUp:"t",Enter:"t"};
+addEventListener("keydown",e=>{if(e.target.closest("a,button")&&(e.key===" "||e.key==="Enter"))return;if(e.key==="p"||e.key==="P"||e.key==="Escape"){pause();return}const k=CL[e.key];if(!k)return;e.preventDefault();if(k==="t"&&!e.repeat)tir();T[k]=1});
+addEventListener("keyup",e=>{const k=CL[e.key];if(k)T[k]=0});
+document.querySelectorAll("[data-k]").forEach(b=>{const k=b.dataset.k,on=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);T[k]=1;b.classList.add("on");if(k==="t")tir()},off=()=>{T[k]=0;b.classList.remove("on")};b.onpointerdown=on;b.onpointerup=b.onpointercancel=b.onlostpointercapture=off;b.oncontextmenu=e=>e.preventDefault()});
+cv.onpointerdown=()=>{if(mode!=="jeu")tir()};
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&mode==="jeu")mode="pause"});addEventListener("blur",()=>{T.g=T.d=T.t=0});
+const taille=()=>{const r=document.querySelector("#e").getBoundingClientRect(),z=Math.max(.8,Math.min((r.width-20)/W,(r.height-22)/H));cv.style.width=Math.floor(W*z)+"px";cv.style.height=Math.floor(H*z)+"px"};addEventListener("resize",taille);taille();
+// Même vitesse de jeu sur tous les écrans : 60 pas par seconde.
+let av=0,reste=0;const tour=n=>{reste=Math.min(reste+(n-(av||n)),100);av=n;while(reste>=1000/60){maj();reste-=1000/60}aff();requestAnimationFrame(tour)};requestAnimationFrame(tour);
+}
+</script></body></html>
